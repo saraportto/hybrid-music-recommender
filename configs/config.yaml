@@ -1,0 +1,104 @@
+# configs/config.yaml
+# Configuración global del sistema de recomendación musical.
+
+
+##################################################################
+# RUTAS DE DATOS Y MODELOS
+paths:
+  # rutas a los datasets
+  songs_parquet: "data/mini-datasets/songs_100k.parquet"
+  playlists_parquet: "data/mini-datasets/playlists_100k.parquet"
+  songs_csv: "data/mini-datasets/songs_100k.csv"
+  playlists_csv: "data/mini-datasets/playlists_100k.csv"
+
+  # modelos entrenados (se generan en los notebooks y se guardan aqui)
+  cbf_scaler: "data/models/cbf_scaler.pkl"
+  cbf_kmeans: "data/models/cbf_kmeans.pkl"
+  cf_model: "data/models/cf_model.pkl"
+  nlp_embeddings: "data/models/nlp_embeddings.npy"
+###################################################################
+
+
+
+####################################################################
+# MÓDULO CBF
+cbf:
+  # features de audio que se usan para el vector de representación.
+  # excluye 'key' y 'mode' por ser categóricas (ver justificación en src/utils/normalizer.py).
+  # excluye 'duration_ms' por ser irrelevante para la similitud musical y tener una alta variabilidad (ver justificación en src/utils/normalizer.py).
+  features:
+    - danceability
+    - energy
+    - loudness
+    - speechiness
+    - acousticness
+    - instrumentalness
+    - liveness
+    - valence
+    - tempo
+  n_clusters: 25 # nº clusters kmeans (prefiltro de candidatos); se elige en nb03 con P@K/R@K sobre VALIDATION
+  metric: "euclidean" # métrica de similitud del CBF: "euclidean" (score = 1/(1+d)) o "cosine"; se elige en nb03
+####################################################################
+
+
+
+####################################################################
+# MÓDULO CF
+# Tecnica: SVD (ALS implicito). KNN y Song2Vec se descartaron por motivos teoricos
+# (ver docstring de mod02_cf.py) y no se implementan como alternativas.
+cf:
+  svd_factors: 50 # dimensiones latentes; se elige en nb04 con P@K/R@K sobre VALIDATION
+  svd_iterations: 20
+####################################################################
+
+
+
+####################################################################
+# MÓDULO NLP
+nlp:
+  # Modelo BERT para embeddings de letras
+  # 'distilbert-base-uncased' es mas ligero que 'bert-base-uncased'
+  bert_model: "distilbert-base-uncased"
+
+  # batch size para la inferencia BERT (reducir si hay OOM en Kaggle)
+  bert_batch_size: 32
+####################################################################
+
+
+
+###################################################################
+# HIPERPARÁMETROS DEL MÓDULO HÍBRIDO (alpha + beta + gamma = 1.0)
+# valores provisionales: se reajustan en nb06 (barrido de pesos con P@K/R@K sobre VALIDATION)
+hybrid:
+  alpha: 0.8 # peso del CF
+  beta:  0.1 # peso del CBF
+  gamma: 0.1 # peso del NLP (se redistribuye si no hay letra disponible, o si CF/NLP no cubren la cancion)
+####################################################################
+
+
+
+####################################################################
+# MÓDULO DE EVALUACIÓN
+evaluation:
+  k_values: [5, 10, 15, 20] # valores de K para P@K y R@K
+
+  # protocolo de continuación: se trunca cada playlist de evaluación, las primeras canciones
+  # (según position) son las semillas y el resto son las canciones a acertar
+  min_playlist_len: 10 # longitud mínima de las playlists de evaluación
+  visible_ratio: 0.5 # fracción visible (10 canciones -> 5 semillas + 5 a acertar)
+  n_val_playlists: 1000 # playlists de VALIDATION para ajustar parámetros (nb03-nb06)
+  n_test_playlists: 2000 # playlists de TEST para la evaluación final (nb07, por cada tramo)
+  # tramos de longitud (nº de canciones distintas) en los que se evalúa TEST en nb07; null = sin límite
+  length_bins: [[2, 4], [5, 9], [10, null]]
+####################################################################
+
+
+
+####################################################################
+# SPLIT DE DATOS
+split:
+  train_ratio: 0.70
+  val_ratio: 0.15
+  test_ratio: 0.15
+  random_seed: 42
+####################################################################

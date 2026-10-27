@@ -1,0 +1,27 @@
+# requirements.txt
+# Instalar con: pip install -r requirements.txt
+
+# Core
+numpy>=1.24
+pandas>=2.0
+scipy>=1.10
+scikit-learn>=1.3
+pyyaml>=6.0
+
+# Visualizacion
+matplotlib>=3.7
+seaborn>=0.12
+
+# Collaborative Filtering
+implicit>=0.7 # SVD implicito (ALS)
+gensim>=4.3 # Song2Vec (Word2Vec)
+
+# NLP
+transformers>=4.35 # BERT / DistilBERT
+torch>=2.0 # backend de transformers
+
+
+# Utilidades
+psutil>=5.9
+tqdm>=4.65
+pyarrow>=12.0 # lectura de ficheros Parquet

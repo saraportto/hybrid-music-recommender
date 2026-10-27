@@ -1,0 +1,5 @@
+data/mini-datasets/
+data/models/
+.ipynb_checkpoints/
+__pycache__/
+.venv/
