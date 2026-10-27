@@ -1,0 +1,65 @@
+# Hybrid Music Recommender
+
+Sistema de recomendación musical híbrido desarrollado como Trabajo de Fin de Grado del Grado en Inteligencia Artificial (Universidad de Vigo, ESEI).
+
+**TFG:** *Descubrimiento musical personalizado mediante sistemas de recomendación*
+
+## Descripción
+
+Dada una playlist, el sistema recomienda canciones combinando tres enfoques:
+
+| Módulo | Enfoque | Fuente |
+|---|---|---|
+| CBF | Filtrado basado en contenido (audio features, clustering K-means) | Kaggle Spotify audio features |
+| CF | Filtrado colaborativo sobre co-ocurrencia en playlists | Spotify Million Playlist Dataset |
+| NLP | Similitud semántica de letras (embeddings) | Genius |
+
+Las puntuaciones de los tres módulos se combinan en un módulo híbrido ponderado.
+
+## Estructura
+
+```
+configs/        Configuración de experimentos (YAML)
+notebooks/      Pipeline completo, en orden
+  00  Creación de datasets
+  01  Exploración
+  02  Splits train/val/test
+  03  CBF
+  04  CF
+  05  NLP
+  06  Híbrido (ajuste de pesos)
+  07  Evaluación cuantitativa
+  08  Evaluación cualitativa
+src/
+  modules/      Lógica de cada recomendador y evaluación
+  utils/        Carga, splits y normalización de datos
+data/
+  figures/      Figuras generadas por los notebooks
+  results/      Métricas de evaluación (CSV)
+```
+
+## Datos
+
+Los datasets y modelos entrenados **no se incluyen** en el repositorio, por licencia y por tamaño. Para reproducir los resultados:
+
+1. Descarga los datasets originales:
+   - [Spotify Million Playlist Dataset](https://www.aicrowd.com/challenges/spotify-million-playlist-dataset-challenge)
+   - Spotify audio features (Kaggle)
+   - Letras de Genius
+2. Ajusta las rutas en `configs/config.yaml`.
+3. Ejecuta `00-create-datasets.ipynb` para generar `data/mini-datasets/`.
+4. Ejecuta el resto de notebooks en orden. Los modelos se guardan en `data/models/`.
+
+## Instalación
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+Probado con Python 3.10.
+
+## Autora
+
+Sara Porto · Grado en Inteligencia Artificial, Universidad de Vigo

@@ -2,4 +2,9 @@ data/mini-datasets/
 data/models/
 .ipynb_checkpoints/
 __pycache__/
+.venv/.DS_Store
+*.pyc
 .venv/
+*.parquet
+*.pkl
+*.npy
