@@ -1,5 +1,5 @@
 """
-src_new/modules/mod06_baselines.py
+src/modules/mod06_baselines.py
 ------------------------------
 MODULO 6 — Baselines de referencia.
 
@@ -27,9 +27,9 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from src_new.utils.data_loader import load_songs
-from src_new.utils.data_split import load_split
-from src_new.modules.track_data import TrackData
+from src.utils.data_loader import load_songs
+from src.utils.data_split import load_split
+from src.modules.track_data import TrackData
 
 
 ##################################################################

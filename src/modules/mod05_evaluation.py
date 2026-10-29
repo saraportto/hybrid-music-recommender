@@ -1,5 +1,5 @@
 """
-src_new/modules/mod05_evaluation.py
+src/modules/mod05_evaluation.py
 --------------------------------
 MODULO 5 — Métricas de evaluacion.
 
@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from src_new.modules.mod00_lookup import get_track_data
+from src.modules.mod00_lookup import get_track_data
 
 
 ##################################################################

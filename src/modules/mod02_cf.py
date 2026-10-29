@@ -1,5 +1,5 @@
 """
-src_new/modules/mod02_cf.py
+src/modules/mod02_cf.py
 -----------------------
 MODULO 2 — Collaborative Filtering (CF).
 
@@ -60,9 +60,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from src_new.utils.data_loader import load_songs, load_config
-from src_new.utils.data_split import load_split
-from src_new.modules.track_data import TrackData
+from src.utils.data_loader import load_songs, load_config
+from src.utils.data_split import load_split
+from src.modules.track_data import TrackData
 
 # raiz del proyecto (src/modules/mod02_cf.py -> ../../), para que las rutas de
 # config.yaml ("data/models/...") no dependan del directorio desde el que se ejecute

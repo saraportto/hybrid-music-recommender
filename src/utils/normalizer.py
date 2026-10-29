@@ -1,5 +1,5 @@
 """
-src_new/utils/normalizer.py
+src/utils/normalizer.py
 -----------------------
 Normalización de texto y de audio features.
 
