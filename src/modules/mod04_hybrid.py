@@ -1,5 +1,5 @@
 """
-src/modules/mod04_hybrid.py
+src_new/modules/mod04_hybrid.py
 ----------------------------
 MODULO 4 — Combinacion hibrida.
 
@@ -52,12 +52,12 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from src.utils.data_loader import load_songs, load_config
-from src.modules.track_data import TrackData
+from src_new.utils.data_loader import load_songs, load_config
+from src_new.modules.track_data import TrackData
 
-import src.modules.mod01_cbf as cbf
-import src.modules.mod02_cf as cf
-import src.modules.mod03_nlp as nlp
+import src_new.modules.mod01_cbf as cbf
+import src_new.modules.mod02_cf as cf
+import src_new.modules.mod03_nlp as nlp
 
 
 ##################################################################

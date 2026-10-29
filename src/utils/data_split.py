@@ -1,5 +1,5 @@
 """
-src/utils/data_split.py
+src_new/utils/data_split.py
 -----------------------
 Split de datos en train / validation / test.
 
@@ -31,7 +31,7 @@ import pandas as pd
 from pathlib import Path
 from sklearn.model_selection import train_test_split
 
-from src.utils.data_loader import load_playlists, load_config
+from src_new.utils.data_loader import load_playlists, load_config
 
 # raiz del proyecto (src/utils/data_split.py -> ../../), para que las rutas por defecto
 # ("data/models/...") no dependan del directorio desde el que se ejecute

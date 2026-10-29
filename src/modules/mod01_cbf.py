@@ -1,5 +1,5 @@
 """
-src/modules/mod01_cbf.py
+src_new/modules/mod01_cbf.py
 ------------------------
 MODULO 1 — Content-Based Filtering (CBF).
 
@@ -55,9 +55,9 @@ import pandas as pd
 from sklearn.cluster import MiniBatchKMeans
 from sklearn.metrics.pairwise import cosine_similarity, euclidean_distances
 
-from src.utils.data_loader import load_songs, load_config
-from src.utils.normalizer import FEATURES_CONTINUAS, fit_scaler, normalize_dataframe
-from src.modules.track_data import TrackData
+from src_new.utils.data_loader import load_songs, load_config
+from src_new.utils.normalizer import FEATURES_CONTINUAS, fit_scaler, normalize_dataframe
+from src_new.modules.track_data import TrackData
 
 # raiz del proyecto (src/modules/mod01_cbf.py -> ../../), para que las rutas de
 # config.yaml ("data/models/...") no dependan del directorio desde el que se ejecute

@@ -1,5 +1,5 @@
 """
-src/modules/mod05_evaluation.py
+src_new/modules/mod05_evaluation.py
 --------------------------------
 MODULO 5 — Métricas de evaluacion.
 
@@ -23,13 +23,14 @@ precision_recall_at_ks : P@K, R@K y F1@K para varios K de una vez
 Evaluación de un módulo
 -----------------------
 evaluate()               : P@K, R@K y F1@K de un módulo sobre un conjunto de evaluación
+evaluate_new_songs()     : ¿propone el módulo la canción nueva (no vista) al rellenar la playlist? (nb09)
 """
 
 from __future__ import annotations
 
 import pandas as pd
 
-from src.modules.mod00_lookup import get_track_data
+from src_new.modules.mod00_lookup import get_track_data
 
 
 ##################################################################
@@ -198,3 +199,41 @@ def evaluate(recommend_fn, # recommend_multi de cualquier módulo (cbf, cf, nlp 
                       **precision_recall_at_ks(recs, ocultas, k_values)})
     return pd.DataFrame(filas)
 
+
+##################################################################
+# PRUEBA DE CANCIONES NUEVAS (NO VISTAS)
+##################################################################
+def evaluate_new_songs(recommend_fn, # recommend_multi de cualquier módulo (cbf, cf, nlp o hybrid)
+                       eval_set: list[tuple[int, list[str], set[str]]], # playlists truncadas (build_eval_set())
+                       uris_nuevas: set[str], # canciones nuevas (no están en songs_100k)
+                       k_values: list[int],
+                       config_path: str = "configs/config.yaml"
+                       ) -> pd.DataFrame:
+    """
+    ¿Propone el módulo la canción nueva que está entre las ocultas de la playlist?
+
+    Para cada playlist se mide si alguna canción nueva oculta está entre las:
+      - n_ocultas primeras recomendaciones -> 'propone@rellenar' (rellenar lo que queda de playlist)
+      - K primeras recomendaciones, para cada K de k_values -> 'propone@K'
+
+    Returns
+    -------
+    pd.DataFrame con una fila por playlist: playlist_id, n_ocultas, propone@rellenar, propone@K...
+    (la media por columna es la fracción de playlists en las que propone la canción nueva).
+    """
+    filas = []
+    for pid, visibles, ocultas in eval_set:
+        nuevas_ocultas = ocultas & uris_nuevas
+        top_k = max(max(k_values), len(ocultas)) # suficientes recomendaciones para rellenar la playlist
+        seeds = [get_track_data(track_uri=uri, config_path=config_path) for uri in visibles]
+        try:
+            recs = recommend_fn(seeds, top_k=top_k, config_path=config_path)["track_uri"].tolist()
+        except ValueError: # el módulo no cubre ninguna semilla de esta playlist
+            recs = []
+
+        fila = {"playlist_id": pid, "n_ocultas": len(ocultas),
+                "propone@rellenar": bool(nuevas_ocultas & set(recs[:len(ocultas)]))}
+        for k in k_values:
+            fila[f"propone@{k}"] = bool(nuevas_ocultas & set(recs[:k]))
+        filas.append(fila)
+    return pd.DataFrame(filas)

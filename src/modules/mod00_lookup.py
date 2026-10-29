@@ -1,5 +1,5 @@
 """
-src/modules/mod00_lookup.py
+src_new/modules/mod00_lookup.py
 ---------------------------
 MODULO 0 — Lookup de canciones en el dataset.
 
@@ -15,9 +15,9 @@ get_track_data() -> TrackData
 
 from __future__ import annotations
 
-from src.utils.data_loader import lookup_track, search_track
-from src.utils.normalizer import FEATURES_CONTINUAS
-from src.modules.track_data import TrackData
+from src_new.utils.data_loader import lookup_track, search_track
+from src_new.utils.normalizer import FEATURES_CONTINUAS
+from src_new.modules.track_data import TrackData
 
 
 ##################################################################
