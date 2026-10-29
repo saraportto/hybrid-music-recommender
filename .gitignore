@@ -2,9 +2,12 @@ data/mini-datasets/
 data/models/
 .ipynb_checkpoints/
 __pycache__/
-.venv/.DS_Store
+.DS_Store
 *.pyc
 .venv/
 *.parquet
 *.pkl
 *.npy
+
+# generado por notebooks/09-new-songs-eval.ipynb
+configs/config_new_test.yaml

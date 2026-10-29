@@ -8,8 +8,6 @@ paths:
   # rutas a los datasets
   songs_parquet: "data/mini-datasets/songs_100k.parquet"
   playlists_parquet: "data/mini-datasets/playlists_100k.parquet"
-  songs_csv: "data/mini-datasets/songs_100k.csv"
-  playlists_csv: "data/mini-datasets/playlists_100k.csv"
 
   # modelos entrenados (se generan en los notebooks y se guardan aqui)
   cbf_scaler: "data/models/cbf_scaler.pkl"
@@ -99,6 +97,6 @@ evaluation:
 split:
   train_ratio: 0.70
   val_ratio: 0.15
-  test_ratio: 0.15
+  # test = 1 - train_ratio - val_ratio (0.15)
   random_seed: 42
 ####################################################################

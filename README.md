@@ -11,7 +11,7 @@ Dada una playlist, el sistema recomienda canciones combinando tres enfoques:
 | Módulo | Enfoque | Fuente |
 |---|---|---|
 | CBF | Filtrado basado en contenido (audio features, clustering K-means) | Kaggle Spotify audio features |
-| CF | Filtrado colaborativo sobre co-ocurrencia en playlists | Spotify Million Playlist Dataset |
+| CF | Filtrado colaborativo (SVD implícito con ALS) sobre las playlists | Spotify Million Playlist Dataset |
 | NLP | Similitud semántica de letras (embeddings) | Genius |
 
 Las puntuaciones de los tres módulos se combinan en un módulo híbrido ponderado.
@@ -21,15 +21,17 @@ Las puntuaciones de los tres módulos se combinan en un módulo híbrido pondera
 ```
 configs/        Configuración de experimentos (YAML)
 notebooks/      Pipeline completo, en orden
-  00  Creación de datasets
-  01  Exploración
-  02  Splits train/val/test
-  03  CBF
-  04  CF
-  05  NLP
-  06  Híbrido (ajuste de pesos)
-  07  Evaluación cuantitativa
-  08  Evaluación cualitativa
+  00.1  Creación de datasets
+  00.2  Creación del conjunto de canciones nuevas
+  01    Exploración
+  02    Splits train/val/test
+  03    CBF
+  04    CF
+  05    NLP
+  06    Híbrido (ajuste de pesos)
+  07    Evaluación cuantitativa
+  08    Evaluación cualitativa
+  09    Evaluación con canciones nuevas (cold-start)
 src/
   modules/      Lógica de cada recomendador y evaluación
   utils/        Carga, splits y normalización de datos
@@ -46,8 +48,8 @@ Los datasets y modelos entrenados **no se incluyen** en el repositorio, por lice
    - [Spotify Million Playlist Dataset](https://www.aicrowd.com/challenges/spotify-million-playlist-dataset-challenge)
    - Spotify audio features (Kaggle)
    - Letras de Genius
-2. Ajusta las rutas en `configs/config.yaml`.
-3. Ejecuta `00-create-datasets.ipynb` para generar `data/mini-datasets/`.
+2. Ajusta las rutas a los datasets originales al inicio de `00.1-create-datasets.ipynb`.
+3. Ejecuta `00.1-create-datasets.ipynb` y `00.2-create-new-test.ipynb` para generar `data/mini-datasets/`.
 4. Ejecuta el resto de notebooks en orden. Los modelos se guardan en `data/models/`.
 
 ## Instalación

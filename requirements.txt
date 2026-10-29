@@ -14,7 +14,6 @@ seaborn>=0.12
 
 # Collaborative Filtering
 implicit>=0.7 # SVD implicito (ALS)
-gensim>=4.3 # Song2Vec (Word2Vec)
 
 # NLP
 transformers>=4.35 # BERT / DistilBERT

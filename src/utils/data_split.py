@@ -11,7 +11,7 @@ consumen estructura de playlist).
 
 Quien usa cada split
 --------------------
-- TRAIN: entrenar el modelo CF (SVD, Song2Vec).
+- TRAIN: entrenar el modelo CF (SVD).
 - VALIDATION: ajustar hiperparametros (K-Means K, metrica CBF, factores SVD, pesos alpha/beta/gamma del hibrido).
 - TEST: evaluación final. Se ejecuta UNA SOLA VEZ al terminar de ajustar todo.
 
