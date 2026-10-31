@@ -11,10 +11,10 @@ Dada una playlist, el sistema recomienda canciones combinando tres enfoques:
 | Módulo | Enfoque | Fuente |
 |---|---|---|
 | CBF | Filtrado basado en contenido (audio features, clustering K-means) | Kaggle Spotify audio features |
-| CF | Filtrado colaborativo (SVD implícito con ALS) sobre las playlists | Spotify Million Playlist Dataset |
-| NLP | Similitud semántica de letras (embeddings) | Genius |
+| CF | Filtrado colaborativo (ALS implícito) sobre las playlists | Spotify Million Playlist Dataset |
+| NLP | Similitud semántica de letras en cualquier idioma (embeddings multilingües y temas) | Genius |
 
-Las puntuaciones de los tres módulos se combinan en un módulo híbrido ponderado.
+Las puntuaciones de los tres módulos se pasan a z-score y se combinan en un módulo híbrido ponderado. Si un módulo no conoce una canción, su peso se reparte entre los otros, lo que permite trabajar con canciones que el filtrado colaborativo no conoce.
 
 ## Estructura
 
@@ -49,8 +49,10 @@ Los datasets y modelos entrenados **no se incluyen** en el repositorio, por lice
    - Spotify audio features (Kaggle)
    - Letras de Genius
 2. Ajusta las rutas a los datasets originales al inicio de `00.1-create-datasets.ipynb`.
-3. Ejecuta `00.1-create-datasets.ipynb` y `00.2-create-new-test.ipynb` para generar `data/mini-datasets/`.
-4. Ejecuta el resto de notebooks en orden. Los modelos se guardan en `data/models/`.
+3. Ejecuta `00.1-create-datasets.ipynb` y deja su salida en `data/mini-datasets/`.
+4. Ejecuta `01` y `02`. El notebook `02` crea `data/models/split_ids.pkl`.
+5. Ejecuta `00.2-create-new-test.ipynb`, que necesita ese split, y deja su salida en `data/mini-datasets/new-test/`.
+6. Ejecuta el resto de notebooks en orden. Los modelos se guardan en `data/models/`. Cuando un notebook imprima `ACTUALIZA configs/config.yaml`, cambia esos valores antes de seguir.
 
 ## Instalación
 
@@ -60,7 +62,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Probado con Python 3.10.
+Probado con Python 3.10. Los notebooks deben ejecutarse con el kernel de este entorno.
 
 ## Autora
 

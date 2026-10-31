@@ -13,14 +13,17 @@ matplotlib>=3.7
 seaborn>=0.12
 
 # Collaborative Filtering
-implicit>=0.7 # SVD implicito (ALS)
+implicit>=0.7 # ALS implicito
 
 # NLP
-transformers>=4.35 # BERT / DistilBERT
+transformers>=4.35 # embeddings de letras
 torch>=2.0 # backend de transformers
 
 
 # Utilidades
-psutil>=5.9
 tqdm>=4.65
 pyarrow>=12.0 # lectura de ficheros Parquet
+
+# Solo para los notebooks 00.1 y 00.2 (Kaggle)
+psutil>=5.9
+langdetect

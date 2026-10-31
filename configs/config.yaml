@@ -14,6 +14,7 @@ paths:
   cbf_kmeans: "data/models/cbf_kmeans.pkl"
   cf_model: "data/models/cf_model.pkl"
   nlp_embeddings: "data/models/nlp_embeddings.npy"
+  nlp_temas: "data/models/nlp_temas.pkl"
 ###################################################################
 
 
@@ -22,8 +23,9 @@ paths:
 # MÓDULO CBF
 cbf:
   # features de audio que se usan para el vector de representación.
-  # excluye 'key' y 'mode' por ser categóricas (ver justificación en src/utils/normalizer.py).
-  # excluye 'duration_ms' por ser irrelevante para la similitud musical y tener una alta variabilidad (ver justificación en src/utils/normalizer.py).
+  # excluye 'key' y 'mode': son categóricas codificadas como enteros (key es además circular) y
+  # codificarlas bien (one-hot) añadiría 13 dimensiones a un vector de 9, dominando la similitud.
+  # excluye 'duration_ms': la duración no describe el carácter musical de la canción.
   features:
     - danceability
     - energy
@@ -35,18 +37,20 @@ cbf:
     - valence
     - tempo
   n_clusters: 25 # nº clusters kmeans (prefiltro de candidatos); se elige en nb03 con P@K/R@K sobre VALIDATION
-  metric: "euclidean" # métrica de similitud del CBF: "euclidean" (score = 1/(1+d)) o "cosine"; se elige en nb03
+  peso_cluster: 2.0 # peso del cluster de cada cancion en la playlist, en el score CBF del hibrido (0 = no usarlo); ver nb06
+  metric: "cosine" # métrica de similitud del CBF: "euclidean" (score = 1/(1+d)) o "cosine"; se elige en nb03
 ####################################################################
 
 
 
 ####################################################################
 # MÓDULO CF
-# Tecnica: SVD (ALS implicito). KNN y Song2Vec se descartaron por motivos teoricos
-# (ver docstring de mod02_cf.py) y no se implementan como alternativas.
+# Tecnica: ALS implicito. KNN y Song2Vec no se adoptaron (ver docstring de mod02_cf.py).
 cf:
-  svd_factors: 50 # dimensiones latentes; se elige en nb04 con P@K/R@K sobre VALIDATION
-  svd_iterations: 20
+  als_factors: 128 # dimensiones latentes; se elige en nb04 con P@K/R@K sobre VALIDATION
+  als_iterations: 20
+  als_alpha: 40.0 # confianza de las interacciones observadas; se elige en nb04
+  als_regularization: 0.01 # regularizacion de ALS; se elige en nb04
 ####################################################################
 
 
@@ -54,11 +58,12 @@ cf:
 ####################################################################
 # MÓDULO NLP
 nlp:
-  # Modelo BERT para embeddings de letras
-  # 'distilbert-base-uncased' es mas ligero que 'bert-base-uncased'
-  bert_model: "distilbert-base-uncased"
+  # Modelo para embeddings de letras (multilingue: cubre todas las letras, no solo las de ingles)
+  bert_model: "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+  n_temas: 50 # nº de temas (K-Means sobre los embeddings); se describen en nb05
+  peso_tema: 2.0 # peso del tema de cada cancion en la playlist, en el score NLP del hibrido (0 = no usarlo); ver nb06
 
-  # batch size para la inferencia BERT (reducir si hay OOM en Kaggle)
+  # batch size al calcular embeddings (reducir si falta memoria)
   bert_batch_size: 32
 ####################################################################
 
@@ -66,11 +71,12 @@ nlp:
 
 ###################################################################
 # HIPERPARÁMETROS DEL MÓDULO HÍBRIDO (alpha + beta + gamma = 1.0)
-# valores provisionales: se reajustan en nb06 (barrido de pesos con P@K/R@K sobre VALIDATION)
+# elegidos en nb06 sobre VALIDATION. Con z-score, CF destaca mucho mas que CBF y NLP: alpha pequeno no significa que CF pese poco
 hybrid:
-  alpha: 0.8 # peso del CF
-  beta:  0.1 # peso del CBF
-  gamma: 0.1 # peso del NLP (se redistribuye si no hay letra disponible, o si CF/NLP no cubren la cancion)
+  alpha: 0.2 # peso del CF
+  beta:  0.5 # peso del CBF
+  gamma: 0.3 # peso del NLP (si un modulo no cubre una cancion, su peso se reparte entre los otros)
+  peso_nlp_sin_cf: 0.75 # parte de NLP (frente a CBF) si CF no conoce ninguna semilla; se elige en nb06
 ####################################################################
 
 
@@ -78,7 +84,7 @@ hybrid:
 ####################################################################
 # MÓDULO DE EVALUACIÓN
 evaluation:
-  k_values: [5, 10, 15, 20] # valores de K para P@K y R@K
+  k_values: [5, 10, 15, 20, 100, 200] # valores de K para P@K y R@K (100 y 200: cobertura, no uso real)
 
   # protocolo de continuación: se trunca cada playlist de evaluación, las primeras canciones
   # (según position) son las semillas y el resto son las canciones a acertar

@@ -1,19 +1,17 @@
 """
 src/utils/normalizer.py
 -----------------------
-Normalización de texto y de audio features.
+Normalización de audio features y reescalado de scores.
 
 Se centraliza aquí para que todos los módulos apliquen la misma normalización (SIN INCONSISTENCIAS).
 
 Funciones disponibles
 ---------------------
-normalizar_texto()      -> str
 fit_scaler()            -> Pipeline (recorte + MinMaxScaler)
+minmax()                -> np.ndarray
 normalize_dataframe()   -> pd.DataFrame
 """
 
-import re
-import unicodedata
 import numpy as np
 import pandas as pd
 from sklearn.pipeline import make_pipeline
@@ -22,49 +20,14 @@ from sklearn.preprocessing import FunctionTransformer, MinMaxScaler
 
 
 ##################################################################
-# FEATURES DE AUDIO CONTINUAS
+# REESCALADO DE SCORES
 ##################################################################
-# Se excluyen 'key' y 'mode': son variables categóricas codificadas como enteros
-# (key: 0-11, mode: 0-1). Tratarlas como numéricas distorsionaría la distancia
-# (key es además circular: 11 está al lado de 0), y codificarlas bien (one-hot)
-# añadiría 13 dimensiones a un vector de 9, dominando la similitud.
-# Se excluye también 'duration_ms': la duración no describe el carácter musical de la canción.
-FEATURES_CONTINUAS = [
-    "danceability",
-    "energy",
-    "loudness",
-    "speechiness",
-    "acousticness",
-    "instrumentalness",
-    "liveness",
-    "valence",
-    "tempo",
-]
-
-
-
-##################################################################
-# NORMALIZACIÓN DE TEXTO PARA MATCHING ENTRE DATASETS
-##################################################################
-def normalizar_texto(s: str) -> str:
-    """
-    Normaliza texto para matching entre datasets.
-
-    Ejemplos
-    --------
-    "Toxic (Radio Edit)"        ->  "toxic"
-    "Beyoncé"                   ->  "beyonce"
-    "Jay-Z feat. Alicia Keys"   ->  "jay z feat  alicia keys"
-    """
-    if not isinstance(s, str):
-        return ""
-    s = unicodedata.normalize("NFD", s) # descomponer caracteres acentuados
-    s = "".join(c for c in s if unicodedata.category(c) != "Mn") # eliminar marcas diacríticas
-    s = s.lower() # minúsculas
-    s = re.sub(r"[\(\[].*?[\)\]]", "", s) # limpiar paréntesis/corchetes
-    s = re.sub(r"[^a-z0-9 ]", " ", s) # eliminar puntuación y caracteres especiales
-    s = re.sub(r"\s+", " ", s).strip() # colapsar espacios y eliminar espacios al inicio/final
-    return s
+def minmax(s: np.ndarray) -> np.ndarray:
+    """Reescala a [0, 1] los valores con score (los NaN se quedan NaN)."""
+    if np.isnan(s).all():
+        return s
+    lo, hi = np.nanmin(s), np.nanmax(s)
+    return (s - lo) / (hi - lo) if hi > lo else np.where(np.isnan(s), np.nan, 0.0)
 
 
 ##################################################################
@@ -92,7 +55,7 @@ def _recortar_extremos(X, columnas: list) -> pd.DataFrame:
 
 
 def fit_scaler(df: pd.DataFrame,
-               features: list = FEATURES_CONTINUAS
+               features: list
                ):
     """
     Ajusta el scaler (recorte de extremos + MinMaxScaler al rango [0, 1]) sobre el dataset completo.
@@ -102,18 +65,17 @@ def fit_scaler(df: pd.DataFrame,
     Devuelve un Pipeline de sklearn ajustado con fit(); se usa igual que un scaler (scaler.transform(df)).
     transform() acepta un DataFrame o un array con las columnas en el mismo orden que `features`.
     """
-    cols_disponibles = [f for f in features if f in df.columns]
     scaler = make_pipeline(
-        FunctionTransformer(_recortar_extremos, kw_args={"columnas": cols_disponibles}),
+        FunctionTransformer(_recortar_extremos, kw_args={"columnas": features}),
         MinMaxScaler(),
     )
-    scaler.fit(df[cols_disponibles].dropna()) # fit
+    scaler.fit(df[features]) # fit
     return scaler
 
 
 def normalize_dataframe(df: pd.DataFrame,
                          scaler, # scaler ya ajustado con fit_scaler()
-                         features: list = FEATURES_CONTINUAS
+                         features: list
                          ) -> pd.DataFrame:
     """
     Aplica el scaler a las columnas de audio features de un DataFrame.
@@ -122,6 +84,5 @@ def normalize_dataframe(df: pd.DataFrame,
 
     """
     df_norm = df.copy() # copia de las columnas normalizadas
-    cols = [f for f in features if f in df_norm.columns] 
-    df_norm[cols] = scaler.transform(df_norm[cols].fillna(0)) # nan rellenados con 0 antes de hacer el transform
+    df_norm[features] = scaler.transform(df_norm[features])
     return df_norm

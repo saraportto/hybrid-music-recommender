@@ -7,17 +7,27 @@ Todos los módulos importan datos desde aquí.
 
 Funciones disponibles
 ---------------------
+resolve_path()      -> Path
 load_config()       -> dict
 load_songs()        -> pd.DataFrame
 load_playlists()    -> pd.DataFrame
 lookup_track()      -> dict | None
-search_track()      -> dict | None
 """
 
-import os
 import yaml
 import pandas as pd
 from functools import lru_cache
+from pathlib import Path
+
+# raiz del proyecto (src/utils/data_loader.py -> ../../), para que las rutas de config.yaml
+# ("data/models/...") no dependan del directorio desde el que se ejecute
+_PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+
+def resolve_path(path: str) -> Path:
+    """Resuelve una ruta relativa de config.yaml contra la raiz del proyecto."""
+    p = Path(path)
+    return p if p.is_absolute() else _PROJECT_ROOT / p
 
 
 ##################################################################
@@ -43,12 +53,7 @@ def load_songs(config_path: str = "configs/config.yaml") -> pd.DataFrame:
     y las columnas principales para el sistema de recomendacion.
     """
     cfg = load_config(config_path)
-    path = cfg["paths"]["songs_parquet"] # config con ruta al parquet de canciones
-    # Resolver rutas relativas respecto al fichero de configuracion
-    if not os.path.isabs(path): 
-        config_dir = os.path.dirname(os.path.abspath(config_path))
-        project_root = os.path.dirname(config_dir) or os.getcwd()
-        path = os.path.normpath(os.path.join(project_root, path))
+    path = resolve_path(cfg["paths"]["songs_parquet"]) # config con ruta al parquet de canciones
 
     df = pd.read_parquet(path)
     df.set_index("track_uri", drop=False, inplace=True) # índice = trak_uri
@@ -64,12 +69,7 @@ def load_playlists(config_path: str = "configs/config.yaml") -> pd.DataFrame:
     Cada fila es una interaccion (una cancion dentro de una playlist).
     """
     cfg = load_config(config_path)
-    path = cfg["paths"]["playlists_parquet"] # config con ruta al parquet de playlists
-    # Resolver rutas relativas respecto al fichero de configuracion
-    if not os.path.isabs(path):
-        config_dir = os.path.dirname(os.path.abspath(config_path))
-        project_root = os.path.dirname(config_dir) or os.getcwd()
-        path = os.path.normpath(os.path.join(project_root, path))
+    path = resolve_path(cfg["paths"]["playlists_parquet"]) # config con ruta al parquet de playlists
 
     return pd.read_parquet(path)
 
@@ -91,26 +91,3 @@ def lookup_track(track_uri: str,
     if track_uri in df.index:
         return df.loc[track_uri].to_dict()
     return None
-
-
-def search_track(title: str,
-                 artist: str,
-                 config_path: str = "configs/config.yaml"
-                 ) -> dict | None:
-    """
-    Busca una canción por título y artista (búsqueda exacta, sin mayúsculas).
-
-    Útil cuando el usuario escribe el nombre en lugar de pegar la URI.
-    
-    Para matching aproximado (tolerante a typos) usar normalizer.py.
-
-    Devuelve el primer match o None si no hay ninguno.
-    """
-    df = load_songs(config_path) # carga canciones
-    mask = ( # comparación case-insensitive y sin espacios al inicio/final
-        df["track_name"].str.lower().str.strip() == title.lower().strip()
-    ) & (
-        df["artist_name"].str.lower().str.strip() == artist.lower().strip()
-    )
-    hits = df[mask]
-    return hits.iloc[0].to_dict() if len(hits) > 0 else None

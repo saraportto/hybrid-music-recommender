@@ -11,8 +11,8 @@ consumen estructura de playlist).
 
 Quien usa cada split
 --------------------
-- TRAIN: entrenar el modelo CF (SVD).
-- VALIDATION: ajustar hiperparametros (K-Means K, metrica CBF, factores SVD, pesos alpha/beta/gamma del hibrido).
+- TRAIN: entrenar el modelo CF (ALS).
+- VALIDATION: ajustar hiperparametros (K-Means K, metrica CBF, factores ALS, pesos alpha/beta/gamma del hibrido).
 - TEST: evaluación final. Se ejecuta UNA SOLA VEZ al terminar de ajustar todo.
 
 El split se crea UNA vez (make_split + save_split_ids, en nb02) y el resto de notebooks
@@ -28,21 +28,9 @@ load_split()         -> (df_train, df_val, df_test) a partir del split guardado
 
 import pickle
 import pandas as pd
-from pathlib import Path
 from sklearn.model_selection import train_test_split
 
-from src.utils.data_loader import load_playlists, load_config
-
-# raiz del proyecto (src/utils/data_split.py -> ../../), para que las rutas por defecto
-# ("data/models/...") no dependan del directorio desde el que se ejecute
-_PROJECT_ROOT = Path(__file__).resolve().parents[2]
-
-
-def _resolve(path: str) -> Path:
-    """Resuelve una ruta relativa contra la raiz del proyecto."""
-    p = Path(path)
-    return p if p.is_absolute() else _PROJECT_ROOT / p
-
+from src.utils.data_loader import load_playlists, load_config, resolve_path
 
 ##################################################################
 # HACER EL SPLIT
@@ -85,10 +73,10 @@ def make_split(config_path: str = "configs/config.yaml",
         test_size=1 - tr,
         random_state=seed
     )
-    # PASO 2: dividir el resto en val y test en proporciones iguales
+    # PASO 2: dividir el resto en val y test segun val_ratio
     val_pls, test_pls = train_test_split( 
         temp_pls,
-        test_size=0.5,
+        test_size=round(1 - va / (1 - tr), 10), # lo que no es val, de lo que no es train
         random_state=seed
     )
 
@@ -117,7 +105,7 @@ def save_split_ids(df_train: pd.DataFrame,
 
     Para que los notebooks usen el mismo split
     """
-    output_path = _resolve(output_path)
+    output_path = resolve_path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True) # crear carpeta si no existe para guardar el split
     ids = {
         "train": set(df_train["playlist_id"].unique()),
@@ -138,7 +126,7 @@ def load_split_ids(path: str = "data/models/split_ids.pkl"
     -------
     train_ids, val_ids, test_ids : sets de playlist_id
     """
-    with open(_resolve(path), "rb") as f:
+    with open(resolve_path(path), "rb") as f:
         ids = pickle.load(f)
     return ids["train"], ids["val"], ids["test"]
 

@@ -16,21 +16,26 @@ Pesos ajustables experimentalmente: nb06 barre combinaciones de alpha/beta/gamma
 y mide P@K y R@K sobre playlists de VALIDATION (test solo se usa en nb07),
 para fijar los valores finales con datos en vez de solo la intuicion inicial.
 
-Normalizacion de scores
------------------------
-Cada modulo puntua en una escala distinta (CBF euclidea en (0, 1], CF y NLP coseno),
-asi que antes de sumar se reescala cada uno a [0, 1] (min-max sobre las canciones que
-puntua para esa playlist). Sin esto, el modulo con scores mas altos o mas dispersos
-dominaria la suma independientemente de su peso.
+Normalizacion de scores (z-score)
+---------------------------------
+Cada modulo puntua en una escala distinta, asi que antes de sumar se pasa cada uno a z-score
+(cuanto destaca cada cancion respecto a la media de ese modulo en esa playlist). A diferencia de
+min-max, respeta lo selectivo que es cada modulo: CF puntua muy alto a pocas canciones, mientras
+que CBF y NLP encuentran a muchas bastante parecidas. Con min-max, la mejor cancion de CBF valia
+lo mismo que la mejor de CF, y al repartir pesos R@10 caia de 0.21 a 0.07 en VALIDATION.
+
+CBF y NLP entran con score_hibrido(): similitud + peso del cluster de K-Means / tema de la
+cancion en la playlist.
 
 Redistribucion de pesos cuando un modulo no cubre una cancion
 -----------------------------------------------------------------
 CBF cubre el 100% del catalogo, pero CF (solo canciones de las playlists de train)
-y NLP (solo canciones con letra en ingles) no. Para una cancion candidata que CF o
-NLP no puntuan (no esta en su vocabulario/corpus), su peso se redistribuye
-proporcionalmente entre los modulos que SI la puntuan, en vez de tratar la ausencia
-como score=0 (que penalizaria canciones fuera del alcance de CF/NLP por motivos
-ajenos a su calidad real).
+y NLP (solo canciones con letra) no. Para una cancion candidata que CF o NLP no puntuan
+(no esta en su vocabulario/corpus), su peso se redistribuye proporcionalmente entre los
+modulos que SI la puntuan. Esto permite recomendar canciones que CF no conoce.
+
+Si CF no conoce ninguna semilla, no puntua ninguna cancion y la recomendacion sale solo de CBF
+y NLP: la parte de NLP es `hybrid.peso_nlp_sin_cf` (elegido en nb06), no la de beta y gamma.
 
 Funciones disponibles
 ----------------------
@@ -41,7 +46,7 @@ scores_modulos()    -> (np.ndarray, np.ndarray, np.ndarray)
     Scores de CBF, CF y NLP de una playlist contra todo el catalogo (sin las semillas).
 
 combinar_scores()   -> np.ndarray
-    Suma ponderada (con normalizacion y redistribucion) de los scores de los 3 modulos.
+    Suma ponderada (con z-score y redistribucion) de los scores de los 3 modulos.
 
 recommend_multi()    -> pd.DataFrame
     Recomendaciones hibridas para una playlist (lista de canciones semilla).
@@ -98,19 +103,19 @@ def scores_modulos(seeds: list[TrackData],
 
     pos_semillas = _df_songs.index.get_indexer([s.track_uri for s in seeds])
     resultado = []
-    for modulo in (cbf, cf, nlp):
-        s = modulo.score_playlist(seeds, config_path)
+    for puntuar in (cbf.score_hibrido, cf.score_playlist, nlp.score_hibrido):
+        s = puntuar(seeds, config_path)
         s[pos_semillas] = np.nan # excluir las semillas
         resultado.append(s)
     return tuple(resultado)
 
 
-def _minmax(s: np.ndarray) -> np.ndarray:
-    """Reescala a [0, 1] las canciones con score (las NaN se quedan NaN)."""
+def _zscore(s: np.ndarray) -> np.ndarray:
+    """Pasa a z-score las canciones con score (las NaN se quedan NaN)."""
     if np.isnan(s).all():
         return s
-    lo, hi = np.nanmin(s), np.nanmax(s)
-    return (s - lo) / (hi - lo) if hi > lo else np.where(np.isnan(s), np.nan, 0.0)
+    desviacion = np.nanstd(s)
+    return (s - np.nanmean(s)) / desviacion if desviacion > 0 else np.where(np.isnan(s), np.nan, 0.0)
 
 
 def combinar_scores(scores_cbf: np.ndarray,
@@ -122,7 +127,7 @@ def combinar_scores(scores_cbf: np.ndarray,
     """
     Combina los scores de los 3 modulos en uno solo (score_final por cancion del catalogo).
 
-    1. Reescala cada modulo a [0, 1] (min-max).
+    1. Pasa cada modulo a z-score.
     2. Suma ponderada, redistribuyendo el peso de los modulos que no cubren una cancion
        (NaN) entre los que si la cubren.
 
@@ -130,7 +135,7 @@ def combinar_scores(scores_cbf: np.ndarray,
     -------
     np.ndarray con el score_final de cada cancion (NaN si ningun modulo la puntua, p.ej. las semillas).
     """
-    S = np.vstack([_minmax(scores_cf), _minmax(scores_cbf), _minmax(scores_nlp)]) # 3 x n_canciones
+    S = np.vstack([_zscore(scores_cf), _zscore(scores_cbf), _zscore(scores_nlp)]) # 3 x n_canciones
     W = np.array([alpha, beta, gamma])[:, None] * ~np.isnan(S) # peso de cada modulo solo donde puntua
     total = W.sum(axis=0) # peso total disponible por cancion
 
@@ -159,7 +164,12 @@ def recommend_multi(seeds: list[TrackData], # canciones visibles de la playlist
     cfg = load_config(config_path)
     alpha, beta, gamma = cfg["hybrid"]["alpha"], cfg["hybrid"]["beta"], cfg["hybrid"]["gamma"]
 
-    scores = combinar_scores(*scores_modulos(seeds, config_path), alpha, beta, gamma)
+    s_cbf, s_cf, s_nlp = scores_modulos(seeds, config_path)
+    if np.isnan(s_cf).all(): # CF no conoce ninguna semilla: la recomendacion sale de CBF y NLP
+        gamma = cfg["hybrid"]["peso_nlp_sin_cf"]
+        beta = 1 - gamma
+
+    scores = combinar_scores(s_cbf, s_cf, s_nlp, alpha, beta, gamma)
     scores = np.nan_to_num(scores, nan=-np.inf)
 
     top_idx = np.argsort(-scores)[:top_k]

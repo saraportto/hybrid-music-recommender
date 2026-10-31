@@ -9,26 +9,34 @@ Cada playlist es un "usuario implicito" y cada cancion es un "item".
 Una cancion es relevante para una playlist si aparece frecuentemente en playlists similares.
 El modelo aprende patrones de co-ocurrencia entre canciones en las playlists.
 
-Tecnica elegida: SVD (factorizacion de matrices implicita, ALS)
-------------------------------------------------------------------
-Se evaluaron 3 alternativas en la revision de literatura y la decision entre ellas se tomo
-de forma teorica, no empirica (no se implementan dos tecnicas en paralelo para elegir "la
-que gane"):
+Tecnica elegida: ALS implicito (factorizacion de matrices)
+-----------------------------------------------------------
+De las alternativas de la revision de literatura se adopto una sola:
 
-- KNN basado en usuarios: DESCARTADO. No escala a un catalogo de ~100k canciones calculando
-  similitud en crudo sobre la matriz de interacciones.
-- Song2Vec (Word2Vec sobre playlists): DESCARTADO. Su limitacion principal (requiere
-  suficiente historial de playlists por cancion) es mas severa que la de SVD: solo cubriria
-  una fraccion menor del catalogo, igual que KNN, por un motivo distinto.
-- **SVD (ALS implicito, libreria `implicit`): ELEGIDA.** Alta precision, escalable (tabla de
-  la revision de literatura). Cada cancion queda representada por un vector latente de
-  `cf.svd_factors` dimensiones (`model.item_factors`); similitud = coseno entre vectores.
+- KNN basado en usuarios: NO ADOPTADO. Comparar cada playlist con las ~430k de TRAIN es costoso
+  y no aporta la representacion compacta que ofrece la factorizacion.
+- Song2Vec (Word2Vec sobre playlists): NO ADOPTADO. Requiere suficiente historial de playlists por
+  cancion, y en esta muestra las playlists son muy cortas (media de 4.5 canciones).
+- **ALS implicito (libreria `implicit`): ELEGIDA.** Formulado para feedback implicito y escalable.
+  Cada cancion queda representada por un vector latente de `cf.als_factors` dimensiones
+  (`model.item_factors`).
+
+Puntuacion de una playlist: fold-in
+-----------------------------------
+Las playlists de evaluacion no estan en TRAIN, asi que no tienen vector propio. Se calcula con
+la misma ecuacion que usa ALS para actualizar un usuario, dejando fijos los vectores de cancion:
+
+    u = (Y'Y + reg*I + (alpha-1)*Ys'Ys)^-1 * alpha * suma(Ys)     (Ys = vectores de las semillas)
+
+y el score de cada cancion es el producto escalar con u. No se usa el coseno entre vectores:
+la norma de los vectores de ALS guarda informacion de popularidad, y al normalizarlos se pierde
+(en VALIDATION, R@10 = 0.056 con coseno frente a 0.20 con fold-in, ver nb04).
 
 Flujo
 -----
 1. [initialize()]       Construir la matriz playlist x cancion (solo TRAIN) y entrenar (o cargar) ALS.
-2. [recommend_multi()]  Vector latente medio de las semillas -> similitud coseno contra todas las
-                         canciones del vocabulario entrenado.
+2. [recommend_multi()]  Vector de la playlist (fold-in de las semillas) -> producto escalar contra
+                         todas las canciones del vocabulario entrenado.
 
 A diferencia de CBF, aqui no hace falta un prefiltro tipo K-Means: con pocas decenas/cientos
 de dimensiones latentes, comparar contra las ~100k canciones es un escaneo denso barato
@@ -55,41 +63,33 @@ import os
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")  # evita el warning/overhead de implicit con BLAS multihilo
 
 import pickle
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from src.utils.data_loader import load_songs, load_config
+from src.utils.data_loader import load_songs, load_config, resolve_path
 from src.utils.data_split import load_split
 from src.modules.track_data import TrackData
-
-# raiz del proyecto (src/modules/mod02_cf.py -> ../../), para que las rutas de
-# config.yaml ("data/models/...") no dependan del directorio desde el que se ejecute
-_PROJECT_ROOT = Path(__file__).resolve().parents[2]
-
-
-def _resolve(path: str) -> Path:
-    """Resuelve una ruta relativa de config.yaml contra la raiz del proyecto."""
-    p = Path(path)
-    return p if p.is_absolute() else _PROJECT_ROOT / p
-
 
 ##################################################################
 # ESTADO INTERNO DEL MÓDULO
 ##################################################################
 
-_item_vectors = None      # np.ndarray (n_tracks, dim), L2-normalizado por fila (coseno = producto escalar)
+_item_vectors = None      # np.ndarray (n_tracks, dim), vectores latentes de ALS sin normalizar
 _track_order = None       # lista de track_uri, mismo orden que las filas de _item_vectors
 _track_to_idx = None      # dict track_uri -> fila en _item_vectors
 _pos_catalogo = None      # posicion en el catalogo (load_songs()) de cada fila de _item_vectors
 _df_songs = None          # catalogo completo (para nombre/artista en el resultado)
+_als_alpha = None         # confianza de ALS con la que se entreno el modelo
+_als_regularization = None # regularizacion de ALS con la que se entreno el modelo
+_gramian = None           # Y'Y + reg*I, parte del fold-in comun a todas las playlists
 
 
 ##################################################################
-# ENTRENAMIENTO: SVD (ALS implicito)
+# ENTRENAMIENTO: ALS implicito
 ##################################################################
-def _entrenar_svd(df_playlists: pd.DataFrame, factors: int, iterations: int) -> tuple[np.ndarray, list[str]]:
+def _entrenar_als(df_playlists: pd.DataFrame, factors: int, iterations: int,
+                  alpha: float, regularization: float) -> tuple[np.ndarray, list[str]]:
     """
     Entrena ALS (implicit) sobre la matriz playlist x cancion.
 
@@ -119,6 +119,8 @@ def _entrenar_svd(df_playlists: pd.DataFrame, factors: int, iterations: int) -> 
     model = AlternatingLeastSquares(
         factors=factors,
         iterations=iterations,
+        alpha=alpha,
+        regularization=regularization,
         random_state=42,
     )
     model.fit(user_items)
@@ -130,7 +132,10 @@ def _entrenar_svd(df_playlists: pd.DataFrame, factors: int, iterations: int) -> 
 # INICIALIZACIÓN
 ##################################################################
 def initialize(config_path: str = "configs/config.yaml",
-               svd_factors: int | None = None # si se da, entrena un modelo nuevo con ese nº de factores (para probar en nb04)
+               als_factors: int | None = None, # si se da alguno de estos 3, entrena un modelo nuevo con esos parametros (para probar en nb04)
+               als_alpha: float | None = None,
+               als_regularization: float | None = None,
+               excluir: set[str] | None = None # si se da, entrena sin estas canciones (simulacion de canciones nuevas en nb06)
                ) -> None:
     """
     Prepara el modulo CF: entrena (ALS) o carga el modelo de disco.
@@ -140,35 +145,43 @@ def initialize(config_path: str = "configs/config.yaml",
     modelo ya habria visto en entrenamiento.
 
     Llamar una vez al comienzo de cada sesion. Si el modelo ya esta guardado
-    en disco, lo carga en lugar de reentrenar (salvo que se pase svd_factors: entonces siempre entrena).
+    en disco con los mismos parametros que el config, lo carga en lugar de reentrenar
+    (salvo que se pase als_factors, als_alpha, als_regularization o excluir: entonces siempre entrena).
     """
     global _item_vectors, _track_order, _track_to_idx, _pos_catalogo, _df_songs
+    global _als_alpha, _als_regularization, _gramian
 
     cfg = load_config(config_path)
-    model_path = _resolve(cfg["paths"].get("cf_model", "data/models/cf_model.pkl"))
-    factors = svd_factors or cfg["cf"]["svd_factors"]
+    model_path = resolve_path(cfg["paths"]["cf_model"])
+    factors = als_factors or cfg["cf"]["als_factors"]
+    alpha = als_alpha or cfg["cf"]["als_alpha"]
+    regularization = als_regularization or cfg["cf"]["als_regularization"]
+    parametros_dados = als_factors or als_alpha or als_regularization or excluir
 
     _df_songs = load_songs(config_path)
 
     try:
-        if svd_factors is not None:
-            raise FileNotFoundError # factores pedidos explicitamente -> entrenar
+        if parametros_dados:
+            raise FileNotFoundError # parametros pedidos explicitamente -> entrenar
         with open(model_path, "rb") as f:
             saved = pickle.load(f)
+        if (saved["item_vectors"].shape[1], saved.get("als_alpha"), saved.get("als_regularization")) != (factors, alpha, regularization):
+            print("[CF] El modelo guardado no coincide con el config.")
+            raise FileNotFoundError
         _item_vectors = saved["item_vectors"]
         _track_order = saved["track_order"]
         print(f"[CF] Modelo cargado desde disco.")
 
     except FileNotFoundError:
-        print(f"[CF] Entrenando modelo SVD con {factors} factores (solo con playlists de TRAIN)...")
+        print(f"[CF] Entrenando modelo ALS con {factors} factores (solo con playlists de TRAIN)...")
         df_train, _, _ = load_split(config_path)
-        _item_vectors, _track_order = _entrenar_svd(df_train, factors, cfg["cf"]["svd_iterations"])
+        if excluir:
+            df_train = df_train[~df_train["track_uri"].isin(excluir)]
+        _item_vectors, _track_order = _entrenar_als(df_train, factors, cfg["cf"]["als_iterations"], alpha, regularization)
         print(f"[CF] Entrenamiento completado.")
 
-    # normalizar L2 una vez -> similitud coseno = producto escalar directo
-    normas = np.linalg.norm(_item_vectors, axis=1, keepdims=True)
-    normas[normas == 0] = 1.0
-    _item_vectors = _item_vectors / normas
+    _als_alpha, _als_regularization = alpha, regularization
+    _gramian = _item_vectors.T @ _item_vectors + regularization * np.eye(_item_vectors.shape[1])
 
     _track_to_idx = {uri: i for i, uri in enumerate(_track_order)}
     _pos_catalogo = _df_songs.index.get_indexer(_track_order) # fila del vocabulario -> fila del catalogo
@@ -182,14 +195,14 @@ def initialize(config_path: str = "configs/config.yaml",
 ##################################################################
 def score_playlist(seeds: list[TrackData], config_path: str = "configs/config.yaml") -> np.ndarray:
     """
-    Score CF (similitud coseno) del vector latente medio de las semillas contra TODO el
+    Score CF (producto escalar) del vector de la playlist, calculado por fold-in, contra TODO el
     vocabulario entrenado. Las semillas que no aparecen en ninguna playlist de TRAIN se ignoran.
 
     Returns
     -------
     np.ndarray con un score por cancion, en el mismo orden que load_songs().
     NaN para las canciones fuera del vocabulario (o todo NaN si ninguna semilla esta en el
-    vocabulario), para que el hibrido redistribuya el peso de CF.
+    vocabulario), y el hibrido reparte su peso entre los otros modulos.
     """
     if _item_vectors is None:
         initialize(config_path)
@@ -200,10 +213,11 @@ def score_playlist(seeds: list[TrackData], config_path: str = "configs/config.ya
     if not idx:
         return scores # ninguna semilla en el vocabulario
 
-    vec_medio = _item_vectors[idx].mean(axis=0)
-    vec_medio = vec_medio / (np.linalg.norm(vec_medio) or 1.0)
+    semillas = _item_vectors[idx]
+    vec_playlist = np.linalg.solve(_gramian + (_als_alpha - 1) * semillas.T @ semillas,
+                                   _als_alpha * semillas.sum(axis=0))
 
-    scores[_pos_catalogo] = _item_vectors @ vec_medio # coseno, ya normalizado
+    scores[_pos_catalogo] = _item_vectors @ vec_playlist
     return scores
 
 
@@ -253,10 +267,11 @@ def save_models(config_path: str = "configs/config.yaml") -> None:
         raise RuntimeError("Llama a initialize() antes de save_models().")
 
     cfg = load_config(config_path)
-    model_path = _resolve(cfg["paths"].get("cf_model", "data/models/cf_model.pkl"))
+    model_path = resolve_path(cfg["paths"]["cf_model"])
     model_path.parent.mkdir(parents=True, exist_ok=True)
 
     with open(model_path, "wb") as f:
-        pickle.dump({"item_vectors": _item_vectors, "track_order": _track_order}, f)
+        pickle.dump({"item_vectors": _item_vectors, "track_order": _track_order,
+                     "als_alpha": _als_alpha, "als_regularization": _als_regularization}, f)
 
     print(f"[CF] Modelo guardado: {model_path}")

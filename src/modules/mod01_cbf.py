@@ -33,7 +33,10 @@ recommend_multi() -> pd.DataFrame
     Recomendaciones para una playlist (lista de canciones semilla). Punto de entrada del CBF.
 
 score_playlist()  -> np.ndarray
-    Score CBF de una playlist contra TODO el catalogo (sin prefiltro de cluster). Lo usa el hibrido.
+    Score CBF de una playlist contra TODO el catalogo (sin prefiltro de cluster).
+
+score_hibrido()   -> np.ndarray
+    score_playlist() + peso del cluster de cada cancion en la playlist. Lo usa el hibrido.
 
 save_models()     -> None
     Guarda el scaler y el K-Means en disco. Llamar al final del nb03
@@ -48,27 +51,15 @@ Implementado. El K de K-Means y la metrica se fijan en configs/config.yaml
 from __future__ import annotations
 
 import pickle
-from pathlib import Path
 import numpy as np
 import pandas as pd
 
 from sklearn.cluster import MiniBatchKMeans
 from sklearn.metrics.pairwise import cosine_similarity, euclidean_distances
 
-from src.utils.data_loader import load_songs, load_config
-from src.utils.normalizer import FEATURES_CONTINUAS, fit_scaler, normalize_dataframe
+from src.utils.data_loader import load_songs, load_config, resolve_path
+from src.utils.normalizer import fit_scaler, minmax, normalize_dataframe
 from src.modules.track_data import TrackData
-
-# raiz del proyecto (src/modules/mod01_cbf.py -> ../../), para que las rutas de
-# config.yaml ("data/models/...") no dependan del directorio desde el que se ejecute
-_PROJECT_ROOT = Path(__file__).resolve().parents[2]
-
-
-def _resolve(path: str) -> Path:
-    """Resuelve una ruta relativa de config.yaml contra la raiz del proyecto."""
-    p = Path(path)
-    return p if p.is_absolute() else _PROJECT_ROOT / p
-
 
 ##################################################################
 # ESTADO INTERNO DEL MÓDULO
@@ -81,6 +72,7 @@ _df_norm = None # DataFrame normalizado con columna cluster (mismo orden que loa
 _X = None # matriz de features normalizadas (100k x n_features), mismo orden que _df_norm
 _metric = None # métrica de similitud (euclidean o cosine)
 _features = None # features usadas (del config)
+_peso_cluster = None # peso del reparto de la playlist entre clusters en score_hibrido()
 
 
 ##################################################################
@@ -96,16 +88,17 @@ def initialize(config_path: str = "configs/config.yaml",
     Pero si los modelos ya están guardados en disco, los carga en lugar de reentrenar,
     lo cual es más rápido (salvo que se pase n_clusters: entonces siempre entrena).
     """
-    global _scaler, _kmeans, _df_norm, _X, _features
+    global _scaler, _kmeans, _df_norm, _X, _features, _peso_cluster
 
     # carga configuración
     cfg = load_config(config_path)
-    _features = cfg["cbf"].get("features", FEATURES_CONTINUAS)
-    n_clust = n_clusters or cfg["cbf"].get("n_clusters")
-    set_metric(cfg["cbf"].get("metric", "euclidean"))
+    _features = cfg["cbf"]["features"]
+    n_clust = n_clusters or cfg["cbf"]["n_clusters"]
+    set_metric(cfg["cbf"]["metric"])
+    _peso_cluster = cfg["cbf"]["peso_cluster"]
 
-    scaler_path = _resolve(cfg["paths"].get("cbf_scaler", "data/models/cbf_scaler.pkl"))
-    kmeans_path = _resolve(cfg["paths"].get("cbf_kmeans", "data/models/cbf_kmeans.pkl"))
+    scaler_path = resolve_path(cfg["paths"]["cbf_scaler"])
+    kmeans_path = resolve_path(cfg["paths"]["cbf_kmeans"])
 
     df = load_songs(config_path).copy()
 
@@ -117,13 +110,15 @@ def initialize(config_path: str = "configs/config.yaml",
             _scaler = pickle.load(f)
         with open(kmeans_path, "rb") as f:
             _kmeans = pickle.load(f)
+        if _kmeans.n_clusters != n_clust or _kmeans.n_features_in_ != len(_features):
+            print("[CBF] El modelo guardado no coincide con el config.")
+            raise FileNotFoundError
         print(f"[CBF] Modelos cargados desde disco.")
 
     except FileNotFoundError: # si NO existen, entrenar desde 0
         print(f"[CBF] Entrenando scaler y K-Means (K={n_clust})...")
         _scaler = fit_scaler(df, _features) # ajusta MinMaxScaler sobre el dataset completo (funcion de utils/normalizer.py)
-        cols = [f for f in _features if f in df.columns]
-        X = normalize_dataframe(df, _scaler, _features)[cols].values # matriz de features NORMALIZADAS (100k filas x n_features columnas)
+        X = normalize_dataframe(df, _scaler, _features)[_features].values # matriz de features NORMALIZADAS (100k filas x n_features columnas)
 
         # MINIBATCHKMEANS
         _kmeans = MiniBatchKMeans(
@@ -137,8 +132,7 @@ def initialize(config_path: str = "configs/config.yaml",
 
     # normalizar el dataset completo y asignar cada cancion a su cluster
     _df_norm = normalize_dataframe(df, _scaler, _features) # normaliza features con el scaler ajustado
-    cols = [f for f in _features if f in _df_norm.columns] # columnas que se usan como features
-    _X = _df_norm[cols].fillna(0).values
+    _X = _df_norm[_features].values
     _df_norm["cluster"] = _kmeans.predict(_X) # cluster asignado a cada cancion
 
     print(f"[CBF] Listo: {len(_df_norm):,} canciones, {_kmeans.n_clusters} clusters, métrica '{_metric}'.")
@@ -171,8 +165,7 @@ def _scores(seed_vec: np.ndarray, matriz: np.ndarray) -> np.ndarray:
 
 def _vector_medio(seeds: list[TrackData]) -> np.ndarray:
     """Vector medio (1 x n_features) de las features normalizadas de las semillas."""
-    cols = [f for f in _features if f in _df_norm.columns]
-    raw = np.array([[s.features.get(f, 0.0) for f in cols] for s in seeds]) # semillas x features (sin normalizar)
+    raw = np.array([[s.features[f] for f in _features] for s in seeds]) # semillas x features (sin normalizar)
     return _scaler.transform(raw).mean(axis=0).reshape(1, -1)
 
 
@@ -219,8 +212,7 @@ def recommend_multi(seeds:       list[TrackData], # canciones visibles de la pla
 def score_playlist(seeds: list[TrackData], config_path: str = "configs/config.yaml") -> np.ndarray:
     """
     Score CBF (según cbf.metric) del vector medio de las semillas contra TODO el catalogo,
-    sin el prefiltro de cluster que usa recommend_multi(). La usa mod04_hybrid.py para
-    combinar CBF con CF/NLP sobre el catalogo completo.
+    sin el prefiltro de cluster que usa recommend_multi().
 
     Returns
     -------
@@ -230,6 +222,25 @@ def score_playlist(seeds: list[TrackData], config_path: str = "configs/config.ya
         initialize(config_path)
 
     return _scores(_vector_medio(seeds), _X)
+
+
+def score_hibrido(seeds: list[TrackData], config_path: str = "configs/config.yaml") -> np.ndarray:
+    """
+    Score CBF que usa mod04_hybrid.py: similitud (min-max) + cbf.peso_cluster * fraccion de semillas
+    en el cluster de cada cancion. Asi una playlist variada no se reduce a un unico vector medio:
+    si el 60% de sus semillas estan en un cluster y el 40% en otro, los dos suman.
+
+    Returns
+    -------
+    np.ndarray con un score por cancion, en el mismo orden que load_songs() (NaN en las semillas).
+    """
+    scores = score_playlist(seeds, config_path)
+    pos_semillas = _df_norm.index.get_indexer([s.track_uri for s in seeds])
+    scores[pos_semillas] = np.nan
+
+    clusters = _df_norm["cluster"].values
+    reparto = np.bincount(clusters[pos_semillas], minlength=_kmeans.n_clusters) / len(pos_semillas)
+    return minmax(scores) + _peso_cluster * reparto[clusters]
 
 
 ##################################################################
@@ -246,8 +257,8 @@ def save_models(config_path: str = "configs/config.yaml") -> None:
         raise RuntimeError("Llama a initialize() antes de save_models().")
 
     cfg = load_config(config_path)
-    scaler_path = _resolve(cfg["paths"].get("cbf_scaler", "data/models/cbf_scaler.pkl"))
-    kmeans_path = _resolve(cfg["paths"].get("cbf_kmeans", "data/models/cbf_kmeans.pkl"))
+    scaler_path = resolve_path(cfg["paths"]["cbf_scaler"])
+    kmeans_path = resolve_path(cfg["paths"]["cbf_kmeans"])
 
     scaler_path.parent.mkdir(parents=True, exist_ok=True)
     kmeans_path.parent.mkdir(parents=True, exist_ok=True)

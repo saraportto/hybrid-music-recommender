@@ -179,7 +179,7 @@ def evaluate(recommend_fn, # recommend_multi de cualquier módulo (cbf, cf, nlp 
     max(k_values) canciones a partir de las visibles y calcula P@K, R@K y F1@K contra las ocultas.
 
     Si el módulo no puede recomendar para una playlist (ValueError: p.ej. CF sin ninguna
-    semilla en train, o NLP sin ninguna letra en inglés), cuenta como lista vacía
+    semilla en train, o NLP sin ninguna letra), cuenta como lista vacía
     (métricas 0) y cubierta=False.
 
     Returns
