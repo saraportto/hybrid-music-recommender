@@ -60,7 +60,7 @@ cf:
 nlp:
   # Modelo para embeddings de letras (multilingue: cubre todas las letras, no solo las de ingles)
   bert_model: "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
-  n_temas: 50 # nº de temas (K-Means sobre los embeddings); se describen en nb05
+  n_temas: 25 # nº de temas (K-Means sobre los embeddings); se describen en nb05
   peso_tema: 2.0 # peso del tema de cada cancion en la playlist, en el score NLP del hibrido (0 = no usarlo); ver nb06
 
   # batch size al calcular embeddings (reducir si falta memoria)
@@ -74,9 +74,9 @@ nlp:
 # elegidos en nb06 sobre VALIDATION. Con z-score, CF destaca mucho mas que CBF y NLP: alpha pequeno no significa que CF pese poco
 hybrid:
   alpha: 0.2 # peso del CF
-  beta:  0.5 # peso del CBF
-  gamma: 0.3 # peso del NLP (si un modulo no cubre una cancion, su peso se reparte entre los otros)
-  peso_nlp_sin_cf: 0.75 # parte de NLP (frente a CBF) si CF no conoce ninguna semilla; se elige en nb06
+  beta:  0.6 # peso del CBF
+  gamma: 0.2 # peso del NLP (si un modulo no cubre una cancion, su peso se reparte entre los otros)
+  peso_nlp_sin_cf: 0.5 # parte de NLP (frente a CBF) si CF no conoce ninguna semilla; se elige en nb06
 ####################################################################
 
 

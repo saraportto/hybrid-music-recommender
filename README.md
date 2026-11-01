@@ -54,6 +54,10 @@ Los datasets y modelos entrenados **no se incluyen** en el repositorio, por lice
 5. Ejecuta `00.2-create-new-test.ipynb`, que necesita ese split, y deja su salida en `data/mini-datasets/new-test/`.
 6. Ejecuta el resto de notebooks en orden. Los modelos se guardan en `data/models/`. Cuando un notebook imprima `ACTUALIZA configs/config.yaml`, cambia esos valores antes de seguir.
 
+Las letras se cruzan con Genius por título y artista, o solo por título si ese título aparece una única vez en Genius, y se descartan los textos con etiqueta `misc`. Así, el 35,7 % del catálogo tiene letra.
+
+Si cambias las letras, borra `data/models/nlp_embeddings.*` y `data/models/nlp_temas.pkl`, porque los embeddings guardados se cargan sin comprobar el texto. Si cambias cualquier dataset, reinicia el kernel: los datos se quedan en memoria durante la sesión.
+
 ## Instalación
 
 ```bash
