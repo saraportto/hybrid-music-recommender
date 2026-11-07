@@ -54,7 +54,7 @@ import pickle
 import numpy as np
 import pandas as pd
 
-from sklearn.cluster import MiniBatchKMeans
+from sklearn.cluster import KMeans
 from sklearn.metrics.pairwise import cosine_similarity, euclidean_distances
 
 from src.utils.data_loader import load_songs, load_config, resolve_path
@@ -76,10 +76,11 @@ _peso_cluster = None # peso del reparto de la playlist entre clusters en score_h
 
 
 ##################################################################
-# INICIALIACIÓN
+# INICIALIZACIÓN
 ##################################################################
 def initialize(config_path: str = "configs/config.yaml",
-               n_clusters: int | None = None # si se da, entrena un K-Means nuevo con ese K (para probar K en nb03)
+               n_clusters: int | None = None, # si se da, entrena un K-Means nuevo con ese K (para probar K en nb03)
+               semilla: int = 42 # semilla del K-Means (nb03 prueba varias)
                ) -> None:
     """
     Prepara el modulo CBF: normaliza el dataset y entrena K-Means.
@@ -110,7 +111,8 @@ def initialize(config_path: str = "configs/config.yaml",
             _scaler = pickle.load(f)
         with open(kmeans_path, "rb") as f:
             _kmeans = pickle.load(f)
-        if _kmeans.n_clusters != n_clust or _kmeans.n_features_in_ != len(_features):
+        if (not isinstance(_kmeans, KMeans) or _kmeans.n_clusters != n_clust
+                or _kmeans.n_features_in_ != len(_features)):
             print("[CBF] El modelo guardado no coincide con el config.")
             raise FileNotFoundError
         print(f"[CBF] Modelos cargados desde disco.")
@@ -120,12 +122,11 @@ def initialize(config_path: str = "configs/config.yaml",
         _scaler = fit_scaler(df, _features) # ajusta MinMaxScaler sobre el dataset completo (funcion de utils/normalizer.py)
         X = normalize_dataframe(df, _scaler, _features)[_features].values # matriz de features NORMALIZADAS (100k filas x n_features columnas)
 
-        # MINIBATCHKMEANS
-        _kmeans = MiniBatchKMeans(
+        # KMEANS (no MiniBatchKMeans: tarda ~1 s mas, pero sus grupos apenas dependen del orden de las filas)
+        _kmeans = KMeans(
             n_clusters=n_clust,
-            random_state=42,
-            n_init=3,
-            batch_size=5000
+            random_state=semilla,
+            n_init=3
         )
         _kmeans.fit(X) # entrena
         print(f"[CBF] Entrenamiento completado.")

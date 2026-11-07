@@ -34,8 +34,9 @@ y NLP (solo canciones con letra) no. Para una cancion candidata que CF o NLP no 
 (no esta en su vocabulario/corpus), su peso se redistribuye proporcionalmente entre los
 modulos que SI la puntuan. Esto permite recomendar canciones que CF no conoce.
 
-Si CF no conoce ninguna semilla, no puntua ninguna cancion y la recomendacion sale solo de CBF
-y NLP: la parte de NLP es `hybrid.peso_nlp_sin_cf` (elegido en nb06), no la de beta y gamma.
+La misma regla vale para el arranque en frio, sin casos especiales: si CF no conoce ninguna
+semilla, no puntua ninguna cancion y su peso se reparte entre CBF y NLP (con 0.6/0.2, 75%/25%);
+si ademas ninguna semilla tiene letra, todo el peso pasa a CBF.
 
 Funciones disponibles
 ----------------------
@@ -165,11 +166,7 @@ def recommend_multi(seeds: list[TrackData], # canciones visibles de la playlist
     alpha, beta, gamma = cfg["hybrid"]["alpha"], cfg["hybrid"]["beta"], cfg["hybrid"]["gamma"]
 
     s_cbf, s_cf, s_nlp = scores_modulos(seeds, config_path)
-    if np.isnan(s_cf).all(): # CF no conoce ninguna semilla: la recomendacion sale de CBF y NLP
-        gamma = cfg["hybrid"]["peso_nlp_sin_cf"]
-        beta = 1 - gamma
-
-    scores = combinar_scores(s_cbf, s_cf, s_nlp, alpha, beta, gamma)
+    scores = combinar_scores(s_cbf, s_cf, s_nlp, alpha, beta, gamma) # si CF o NLP no puntuan, su peso se reparte
     scores = np.nan_to_num(scores, nan=-np.inf)
 
     top_idx = np.argsort(-scores)[:top_k]

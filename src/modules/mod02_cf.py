@@ -16,7 +16,7 @@ De las alternativas de la revision de literatura se adopto una sola:
 - KNN basado en usuarios: NO ADOPTADO. Comparar cada playlist con las ~430k de TRAIN es costoso
   y no aporta la representacion compacta que ofrece la factorizacion.
 - Song2Vec (Word2Vec sobre playlists): NO ADOPTADO. Requiere suficiente historial de playlists por
-  cancion, y en esta muestra las playlists son muy cortas (media de 4.5 canciones).
+  cancion, y en esta muestra las playlists son muy cortas (media de 4.6 canciones, nb01).
 - **ALS implicito (libreria `implicit`): ELEGIDA.** Formulado para feedback implicito y escalable.
   Cada cancion queda representada por un vector latente de `cf.als_factors` dimensiones
   (`model.item_factors`).
@@ -30,7 +30,7 @@ la misma ecuacion que usa ALS para actualizar un usuario, dejando fijos los vect
 
 y el score de cada cancion es el producto escalar con u. No se usa el coseno entre vectores:
 la norma de los vectores de ALS guarda informacion de popularidad, y al normalizarlos se pierde
-(en VALIDATION, R@10 = 0.056 con coseno frente a 0.20 con fold-in, ver nb04).
+(en VALIDATION, R@10 = 0.056 con coseno frente a 0.20 con fold-in; prueba hecha fuera de los notebooks).
 
 Flujo
 -----

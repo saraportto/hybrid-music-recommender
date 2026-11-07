@@ -12,7 +12,7 @@ significados parecidos, independientemente de las palabras exactas.
 Alcance: todas las canciones con letra, en cualquier idioma
 -----------------------------------------------------------
 `nlp.bert_model` ('paraphrase-multilingual-MiniLM-L12-v2') es un modelo multilingue, asi que el
-modulo cubre las 61,572 canciones con letra (61.6% del catalogo), no solo las 48,487 en ingles.
+modulo cubre las 35,703 canciones con letra (35.7% del catalogo), no solo las 28,625 en ingles.
 
 Solo se activa si alguna semilla tiene letra disponible. Si no, el hibrido reparte el peso
 de NLP entre los otros modulos (ver mod04_hybrid.py).
@@ -57,7 +57,7 @@ import pickle
 import numpy as np
 import pandas as pd
 import torch
-from sklearn.cluster import MiniBatchKMeans
+from sklearn.cluster import KMeans
 
 from src.utils.data_loader import load_songs, load_config, resolve_path
 from src.utils.normalizer import minmax
@@ -134,7 +134,7 @@ def initialize(config_path: str = "configs/config.yaml") -> None:
     Prepara el modulo NLP: calcula (o carga) los embeddings de las letras y sus temas.
 
     Llamar una vez al comienzo de cada sesion. Si los embeddings ya estan guardados en
-    disco, los carga en lugar de recalcularlos (es la parte cara: ~20 min para 61k letras).
+    disco, los carga en lugar de recalcularlos (es la parte cara: varios minutos para las 35.703 letras).
     """
     global _embeddings, _track_order, _track_to_idx, _pos_catalogo, _df_songs
     global _kmeans_temas, _temas, _peso_tema
@@ -180,14 +180,13 @@ def initialize(config_path: str = "configs/config.yaml") -> None:
     try:
         with open(temas_path, "rb") as f:
             _kmeans_temas = pickle.load(f)
-        if (_kmeans_temas.n_clusters != cfg["nlp"]["n_temas"]
+        if (not isinstance(_kmeans_temas, KMeans) or _kmeans_temas.n_clusters != cfg["nlp"]["n_temas"]
                 or _kmeans_temas.n_features_in_ != _embeddings.shape[1]):
             print("[NLP] Los temas guardados no coinciden con el config.")
             raise FileNotFoundError
         print(f"[NLP] Temas cargados desde disco.")
     except FileNotFoundError:
-        _kmeans_temas = MiniBatchKMeans(n_clusters=cfg["nlp"]["n_temas"], random_state=42,
-                                        n_init=3, batch_size=5000).fit(_embeddings)
+        _kmeans_temas = KMeans(n_clusters=cfg["nlp"]["n_temas"], random_state=42, n_init=3).fit(_embeddings)
         print(f"[NLP] Temas calculados ({_kmeans_temas.n_clusters}).")
     _temas = _kmeans_temas.predict(_embeddings)
 
