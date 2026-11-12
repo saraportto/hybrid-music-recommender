@@ -82,7 +82,9 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Probado con Python 3.10.18, scikit-learn 1.7.2, implicit 0.7.3, transformers 4.57.3, PyTorch 2.2.1, pandas 2.3.2 y NumPy 1.26.4. Los notebooks deben ejecutarse con el kernel de este entorno.
+Probado con Python 3.10.18, scikit-learn 1.7.2, implicit 0.7.3, transformers 4.57.3, PyTorch 2.2.1, NLTK 3.9.2, pandas 2.3.2 y NumPy 1.26.4. Los notebooks deben ejecutarse con el kernel de este entorno.
+
+`05-nlp.ipynb` usa las stopwords de NLTK para describir los temas. Si no están descargadas, el notebook las descarga la primera vez (`nltk.download('stopwords')`).
 
 Los notebooks `01`–`09` funcionan en un portátil con 8 GB de RAM si se ejecuta **un solo notebook cada vez**: con varios kernels abiertos, el sistema usa swap y se vuelve muchísimo más lento. Los más largos son `03` (unos 70 minutos, porque entrena K-Means con varias semillas), `06` (unos 30) y `07` (unos 25).
 

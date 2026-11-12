@@ -18,6 +18,7 @@ implicit>=0.7 # ALS implicito
 # NLP
 transformers>=4.35 # embeddings de letras
 torch>=2.0 # backend de transformers
+nltk>=3.8 # stopwords de varios idiomas para describir los temas (nb05)
 
 
 # Utilidades
